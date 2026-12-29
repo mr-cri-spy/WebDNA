@@ -1,0 +1,74 @@
+{
+  "before": [
+    {
+      "source": "catalog-snapshot",
+      "entity": "A",
+      "field": "price",
+      "value": "500",
+      "unit": "item",
+      "evidence": "₹500 per item"
+    },
+    {
+      "source": "catalog-snapshot",
+      "entity": "A",
+      "field": "dispatch",
+      "value": "2",
+      "unit": "day",
+      "evidence": "dispatch 2 days"
+    },
+    {
+      "source": "catalog-snapshot",
+      "entity": "B",
+      "field": "price",
+      "value": "500",
+      "unit": "item",
+      "evidence": "₹500 per item"
+    }
+  ],
+  "after": [
+    {
+      "source": "catalog-snapshot",
+      "entity": "A",
+      "field": "price",
+      "value": "500",
+      "unit": "case",
+      "evidence": "₹500 per case"
+    },
+    {
+      "source": "catalog-snapshot",
+      "entity": "A",
+      "field": "dispatch",
+      "value": "2",
+      "unit": "day",
+      "evidence": "dispatch 2 days"
+    },
+    {
+      "source": "catalog-snapshot",
+      "entity": "B",
+      "field": "price",
+      "value": "500",
+      "unit": "item",
+      "evidence": "₹500 per item"
+    }
+  ],
+  "answers": [
+    {
+      "answer_id": "A-price",
+      "source": "catalog-snapshot",
+      "entity": "A",
+      "field": "price"
+    },
+    {
+      "answer_id": "A-dispatch",
+      "source": "catalog-snapshot",
+      "entity": "A",
+      "field": "dispatch"
+    },
+    {
+      "answer_id": "B-price",
+      "source": "catalog-snapshot",
+      "entity": "B",
+      "field": "price"
+    }
+  ]
+}
