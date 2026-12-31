@@ -27,7 +27,7 @@ def _index(rows):
         if key in indexed:
             raise ValueError(f"Duplicate fact: {key}")
         _required_text(row, "evidence")
-        for name in ("value", "unit"):
+        for name in ("value", "unit", "evidence_ref"):
             if row.get(name) is not None:
                 _required_text(row, name)
         indexed[key] = row
@@ -55,11 +55,16 @@ def replay(before, after, answers):
             status = "changed"
         else:
             continue
-        flags[answer_id, key] = {
+        flag = {
             "answer_id": answer_id, "source": key[0], "entity": key[1], "field": key[2],
             "status": status, "before": a["evidence"] if a else None,
             "after": b["evidence"] if b else None,
         }
+        before_ref = a.get("evidence_ref") if a else None
+        after_ref = b.get("evidence_ref") if b else None
+        if before_ref is not None or after_ref is not None:
+            flag.update(before_ref=before_ref, after_ref=after_ref)
+        flags[answer_id, key] = flag
     return [flags[key] for key in sorted(flags)]
 
 
