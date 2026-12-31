@@ -1,0 +1,4 @@
+[
+  {"answer_id":"A-price","source":"https://example.test/catalog","entity":"#offer-a","field":"offer_price"},
+  {"answer_id":"B-price","source":"https://example.test/catalog","entity":"#offer-b","field":"offer_price"}
+]
