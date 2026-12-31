@@ -1,0 +1,56 @@
+{
+  "before": [
+    {
+      "source": "https://github.com/firecrawl/firecrawl-docs/blob/main/v1-welcome.mdx",
+      "entity": "v1",
+      "field": "documented_status",
+      "value": "deprecated",
+      "unit": "status",
+      "evidence": "This page documents the deprecated v1 API.",
+      "evidence_ref": "https://github.com/firecrawl/firecrawl-docs/blob/1c3d41c774b684695832ab809c02e7ccbd793123/v1-welcome.mdx#L37"
+    },
+    {
+      "source": "https://github.com/firecrawl/firecrawl-docs/blob/main/v1-welcome.mdx",
+      "entity": "v1",
+      "field": "onlyMainContent_default",
+      "value": "true",
+      "unit": "boolean",
+      "evidence": "`onlyMainContent` is now default to `true`.",
+      "evidence_ref": "https://github.com/firecrawl/firecrawl-docs/blob/1c3d41c774b684695832ab809c02e7ccbd793123/v1-welcome.mdx#L51"
+    }
+  ],
+  "after": [
+    {
+      "source": "https://github.com/firecrawl/firecrawl-docs/blob/main/v1-welcome.mdx",
+      "entity": "v1",
+      "field": "documented_status",
+      "value": "shut_down",
+      "unit": "status",
+      "evidence": "Firecrawl API v1 was shut down on December 17, 2026, and every v1 request now returns HTTP 410.",
+      "evidence_ref": "https://github.com/firecrawl/firecrawl-docs/blob/5b665157fd652f0db69a30bfc7d5af17a6abb24d/v1-welcome.mdx#L37"
+    },
+    {
+      "source": "https://github.com/firecrawl/firecrawl-docs/blob/main/v1-welcome.mdx",
+      "entity": "v1",
+      "field": "onlyMainContent_default",
+      "value": "true",
+      "unit": "boolean",
+      "evidence": "`onlyMainContent` is now default to `true`.",
+      "evidence_ref": "https://github.com/firecrawl/firecrawl-docs/blob/5b665157fd652f0db69a30bfc7d5af17a6abb24d/v1-welcome.mdx#L51"
+    }
+  ],
+  "answers": [
+    {
+      "answer_id": "legacy-api-status",
+      "source": "https://github.com/firecrawl/firecrawl-docs/blob/main/v1-welcome.mdx",
+      "entity": "v1",
+      "field": "documented_status"
+    },
+    {
+      "answer_id": "historical-default",
+      "source": "https://github.com/firecrawl/firecrawl-docs/blob/main/v1-welcome.mdx",
+      "entity": "v1",
+      "field": "onlyMainContent_default"
+    }
+  ]
+}
