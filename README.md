@@ -1,6 +1,6 @@
 # WebDNA offline replay
 
-A small first slice: find which saved answer needs review when a structured fact changes. This is an offline Python CLI, not yet a crawler, extractor, MCP server, or production plugin.
+A small first slice: find which saved answer needs review when a structured fact changes. This is an offline Python CLI, with a narrow saved-HTML offer extractor, not yet a crawler, general extractor, MCP server, or production plugin.
 
 ```sh
 python webdna.py examples/quote.json
@@ -14,5 +14,17 @@ Supply JSON with `before`, `after`, and `answers` arrays. A fact has `source`, `
 Optional `evidence_ref` is a caller-supplied nonempty text reference to the exact snapshot, such as a commit-pinned URL. It is returned as `before_ref` and `after_ref` on flagged facts (null when unavailable), without changing stable fact identity. Reference changes on their own do not flag an answer. These references are not fetched or verified by the CLI.
 
 A real historical example, `python webdna.py examples/api_status.json`, uses two public Firecrawl documentation revisions from December 23, 2026. The documented v1 status changed from deprecated to shut down; its historical `onlyMainContent` default stayed the same. The fact values and answer dependencies are manually prepared from the linked revisions, not automatically extracted. This demonstrates documentation change attribution, not observed API behavior.
+
+## Saved HTML offers
+
+Run the synthetic local catalog example:
+
+```sh
+python webdna_html.py https://example.test/catalog examples/html/before.html examples/html/after.html examples/html/answers.json
+```
+
+This reads two UTF-8 HTML files and extracts directly stated `Offer` price and currency from JSON-LD blocks with the literal Schema.org context and explicit stable `@id` (including nested objects). It uses `offer_price` as the field, the literal `@id` as the entity, and the caller-supplied source identifier. The answer dependencies are still explicit; no model or network access is used. Numeric formatting and unrelated layout changes do not flag answers. Missing/unsupported price, currency, IDs, or contextual price specifications require verification rather than guessing. Duplicate identified offers and malformed JSON-LD fail closed.
+
+Only direct nonnegative decimal prices and three uppercase currency letters are recognized; this does not validate currency membership, infer pack size, parse arbitrary price text, support other JSON-LD contexts/aliases, or prove a price is current on the live web. The exact raw script block is included as evidence with the saved-HTML SHA-256 digest and script index; review it before sharing because it can contain unrelated content. HTML is capped at 2 MiB and JSON-LD blocks at 64 KiB. See [Schema.org Offer](https://schema.org/Offer) for the underlying vocabulary.
 
 See [the proposed architecture](docs/ARCHITECTURE.md) for work beyond this slice.
