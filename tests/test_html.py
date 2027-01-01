@@ -2,6 +2,7 @@ import json
 from pathlib import Path
 import subprocess
 import sys
+import tempfile
 import unittest
 
 from webdna import replay
@@ -43,6 +44,57 @@ class HtmlReplayTest(unittest.TestCase):
         facts = extract_offers(raw, SOURCE)
         self.assertEqual([(f["entity"], f["value"], f["unit"]) for f in facts],
                          [("#nested", "12.5", "USD")])
+
+    def test_trailing_slash_contexts_in_saved_shopify_style_pages(self):
+        # Shopify's structured_data filter emits a literal HTTP context with a
+        # trailing slash, a nested Offer, and a relative ID. Use synthetic data.
+        entity = "/products/sample?variant=42#offer"
+        product = {"@type": "Product", "@id": "/products/sample#product",
+                   "offers": {"@type": "Offer", "@id": entity,
+                              "price": "12.50", "priceCurrency": "CAD"}}
+        before = page(dict(product, **{"@context": "http://schema.org/"}))
+        same = page(dict(product, **{"@context": "https://schema.org/"}))
+        facts = extract_offers(before, SOURCE)
+        self.assertEqual([(f["entity"], f["value"], f["unit"]) for f in facts],
+                         [(entity, "12.5", "CAD")])
+        answer = dict(answer_id="quote", source=SOURCE, entity=entity,
+                      field="offer_price")
+        self.assertEqual(replay(facts, extract_offers(same, SOURCE), [answer]), [])
+        changed = page(dict(product, offers=dict(product["offers"], price="13.00"),
+                            **{"@context": "https://schema.org/"}))
+        with tempfile.TemporaryDirectory() as folder:
+            old, new, dependencies = (Path(folder) / name for name in
+                                      ("before.html", "after.html", "answers.json"))
+            old.write_bytes(before)
+            new.write_bytes(changed)
+            dependencies.write_text(json.dumps([answer]), encoding="utf-8")
+            result = subprocess.run(
+                [sys.executable, str(ROOT / "webdna_html.py"), SOURCE,
+                 str(old), str(new), str(dependencies)],
+                check=True, capture_output=True, text=True,
+            )
+        flags = json.loads(result.stdout)
+        self.assertEqual([(f["answer_id"], f["status"]) for f in flags],
+                         [("quote", "changed")])
+        self.assertIn('"price": "12.50"', flags[0]["before"])
+        self.assertIn('"price": "13.00"', flags[0]["after"])
+        self.assertNotEqual(flags[0]["before_ref"], flags[0]["after_ref"])
+
+    def test_schema_context_aliases_do_not_enable_other_contexts(self):
+        offer = {"@type": "Offer", "@id": "a", "price": "5", "priceCurrency": "CAD"}
+        for context in ("https://schema.org.evil.test/", "https://schema.org//",
+                        "https://schema.org/?x=1", {"@vocab": "https://schema.org/"},
+                        ["https://schema.org/"]):
+            with self.subTest(context=context):
+                self.assertEqual(extract_offers(page(dict(offer, **{"@context": context})),
+                                               SOURCE), [])
+        missing_id = dict(offer)
+        del missing_id["@id"]
+        self.assertEqual(extract_offers(page(dict(missing_id, **{"@context":
+                         "https://schema.org/"})), SOURCE), [])
+        nested_override = {"@context": "https://schema.org/",
+                           "offers": dict(offer, **{"@context": "https://other.test/"})}
+        self.assertEqual(extract_offers(page(nested_override), SOURCE), [])
 
     def test_currency_and_number_normalization(self):
         base = {"@type": "Offer", "@id": "#offer-a", "price": "500.00",
