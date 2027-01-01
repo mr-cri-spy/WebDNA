@@ -80,6 +80,84 @@ class HtmlReplayTest(unittest.TestCase):
         self.assertIn('"price": "13.00"', flags[0]["after"])
         self.assertNotEqual(flags[0]["before_ref"], flags[0]["after_ref"])
 
+    def run_html_cli(self, before, after, answers):
+        with tempfile.TemporaryDirectory() as folder:
+            old, new, deps = (Path(folder) / n for n in ("before.html", "after.html", "answers.json"))
+            old.write_bytes(before)
+            new.write_bytes(after)
+            deps.write_text(json.dumps(answers), encoding="utf-8")
+            result = subprocess.run(
+                [sys.executable, str(ROOT / "webdna_html.py"), SOURCE,
+                 str(old), str(new), str(deps)], check=True, capture_output=True, text=True,
+            )
+        return json.loads(result.stdout)
+
+    def test_cli_opt_in_exact_offer_url_without_id(self):
+        # Synthetic example following Google's merchant listing shape:
+        # a Product has a nested Offer with url and no @id.
+        url = "https://example.test/coat?variant=blue"
+        other = "https://example.test/coat?variant=red"
+        a = {"@type": "Offer", "url": url, "price": "39.99", "priceCurrency": "USD"}
+        b = dict(a, url=other)
+        before = page({"@type": "Product", "offers": [a, b]})
+        after = page({"@type": "Product", "offers": [dict(b, price=39.990), dict(a, price=45)]})
+        dep = dict(answer_id="blue", source=SOURCE, entity=url, field="offer_url_price")
+        deps = [dep, dict(dep, answer_id="red", entity=other)]
+        flags = self.run_html_cli(before, after, deps)
+        self.assertEqual([(f["answer_id"], f["status"]) for f in flags], [("blue", "changed")])
+        self.assertIn('"price": "39.99"', flags[0]["before"])
+        self.assertIn('"price": 45', flags[0]["after"])
+        self.assertNotEqual(flags[0]["before_ref"], flags[0]["after_ref"])
+        # The original explicit-ID field must not silently match a URL.
+        self.assertEqual(extract_offers(before, SOURCE), [])
+        self.assertEqual(self.run_html_cli(before, after, [dict(dep, field="offer_price")])[0]["status"],
+                         "needs_verification")
+
+    def test_cli_offer_url_requires_unique_exact_match_on_both_sides(self):
+        url = "https://example.test/coat?variant=blue"
+        a = {"@type": "Offer", "url": url, "price": 39, "priceCurrency": "USD"}
+        dep = dict(answer_id="blue", source=SOURCE, entity=url, field="offer_url_price")
+        before = page(a)
+        for changed in (
+            page(dict(a, url="https://example.test/coat?variant=red", price=45)),
+            page({k: v for k, v in a.items() if k != "url"}),
+            page([a, dict(a, price=45)]),
+            page([a, dict(a, **{"@id": "different-id", "price": 45})]),
+            page(dict(a, priceSpecification={"price": 45})),
+        ):
+            with self.subTest(changed=changed):
+                flags = self.run_html_cli(before, changed, [dep])
+                self.assertEqual(flags[0]["status"], "needs_verification")
+        duplicate_before = page([a, dict(a, price=45)])
+        self.assertEqual(self.run_html_cli(duplicate_before, before, [dep])[0]["status"],
+                         "needs_verification")
+        # Explicit IDs remain independent of the URL lookup, even when the same
+        # URL belongs to two offers.
+        explicit = dict(a, **{"@id": "id-a"})
+        flags = self.run_html_cli(page([explicit, a]), page([dict(explicit, price=45), a]),
+                                  [dep, dict(dep, answer_id="id", entity="id-a", field="offer_price")])
+        self.assertEqual([(f["answer_id"], f["status"]) for f in flags],
+                         [("blue", "needs_verification"), ("id", "changed")])
+
+    def test_url_lookup_is_source_scoped_and_does_not_normalize(self):
+        url = "https://example.test/item?variant=1&size=m"
+        a = {"@type": "Offer", "url": url, "price": 5, "priceCurrency": "USD"}
+        dep = dict(answer_id="quote", source=SOURCE, entity=url, field="offer_url_price")
+        before = page(a)
+        after = page(dict(a, price=6))
+        deps = [dict(dep, source="https://elsewhere.test/catalog"),
+                dict(dep, answer_id="reordered", entity="https://example.test/item?size=m&variant=1")]
+        flags = self.run_html_cli(before, after, deps)
+        self.assertTrue(all(f["status"] == "needs_verification" for f in flags))
+        # A selected URL occurring in separate script blocks is ambiguous too.
+        self.assertEqual(self.run_html_cli(before, after + after, [dep])[0]["status"],
+                         "needs_verification")
+        relative = "/item?variant=1"
+        self.assertEqual(self.run_html_cli(page(dict(a, url=relative)),
+                                           page(dict(a, url=relative, price=6)),
+                                           [dict(dep, entity=relative)])[0]["status"],
+                         "needs_verification")
+
     def test_schema_context_aliases_do_not_enable_other_contexts(self):
         offer = {"@type": "Offer", "@id": "a", "price": "5", "priceCurrency": "CAD"}
         for context in ("https://schema.org.evil.test/", "https://schema.org//",

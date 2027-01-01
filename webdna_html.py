@@ -1,4 +1,4 @@
-"""Compare direct, identified JSON-LD offer prices in two saved HTML files."""
+"""Compare direct JSON-LD offer prices in two saved HTML files."""
 import argparse
 from decimal import Decimal
 import hashlib
@@ -6,6 +6,7 @@ from html.parser import HTMLParser
 import json
 from pathlib import Path
 import re
+from urllib.parse import urlsplit
 
 from webdna import replay
 
@@ -80,8 +81,32 @@ def price_value(value):
     return f"{result}.{fraction}" if fraction else result
 
 
-def extract_offers(raw, source):
+def exact_http_url(value):
+    if not isinstance(value, str) or not value or any(
+        c.isspace() or ord(c) < 32 for c in value
+    ):
+        return False
+    try:
+        parsed = urlsplit(value)
+        return parsed.scheme in ("http", "https") and bool(parsed.hostname)
+    except ValueError:
+        return False
+
+
+def selected_offer_urls(answers, source):
+    """Only explicit, source-matching offer_url_price dependencies opt in."""
+    if not isinstance(answers, list):
+        return frozenset()  # replay validates the dependencies
+    return frozenset(row["entity"] for row in answers if isinstance(row, dict)
+                     and row.get("source") == source
+                     and row.get("field") == "offer_url_price"
+                     and exact_http_url(row.get("entity")))
+
+
+def extract_offers(raw, source, offer_urls=frozenset()):
     """Return literal price/currency facts; no JSON-LD expansion or URL retrieval."""
+    if len(offer_urls) > MAX_OFFERS:
+        raise ValueError("More than 100 explicitly selected offer URLs")
     if len(raw) > MAX_HTML:
         raise ValueError("HTML size exceeds 2 MiB")
     if not isinstance(source, str) or not source.strip():
@@ -93,6 +118,7 @@ def extract_offers(raw, source):
         raise ValueError("Unclosed JSON-LD script")
     digest = hashlib.sha256(raw).hexdigest()
     facts = {}
+    url_facts = {}
     for idx, block in enumerate(parser.blocks, 1):
         try:
             parsed = json.loads(block, object_pairs_hook=unique_object,
@@ -104,12 +130,16 @@ def extract_offers(raw, source):
                                         "http://schema.org/Offer"):
                 continue
             identity = obj.get("@id")
-            if not isinstance(identity, str) or not identity.strip():
+            has_id = isinstance(identity, str) and bool(identity.strip())
+            url = obj.get("url")
+            selected_url = isinstance(url, str) and url in offer_urls and exact_http_url(url)
+            if not has_id and not selected_url:
                 continue
-            if identity in facts:
-                raise ValueError(f"Duplicate Offer @id: {identity}")
-            if len(facts) >= MAX_OFFERS:
-                raise ValueError("More than 100 identified offers")
+            if has_id:
+                if identity in facts:
+                    raise ValueError(f"Duplicate Offer @id: {identity}")
+                if len(facts) >= MAX_OFFERS:
+                    raise ValueError("More than 100 identified offers")
             value = price_value(obj.get("price"))
             unit = obj.get("priceCurrency")
             if not isinstance(unit, str) or not re.fullmatch("[A-Z]{3}", unit):
@@ -119,10 +149,16 @@ def extract_offers(raw, source):
                 "unitCode", "unitText", "referenceQuantity", "billingDuration",
             )):
                 value = None  # Do not infer a price basis or reconcile price specifications.
-            facts[identity] = dict(source=source, entity=identity, field="offer_price",
-                                   value=value, unit=unit, evidence=block,
-                                   evidence_ref=f"sha256:{digest}#jsonld-{idx}")
-    return list(facts.values())
+            fact = dict(source=source, value=value, unit=unit, evidence=block,
+                        evidence_ref=f"sha256:{digest}#jsonld-{idx}")
+            if has_id:
+                facts[identity] = dict(fact, entity=identity, field="offer_price")
+            if selected_url:
+                # Count all recognized offers at the selected literal URL,
+                # including those with IDs. Never pick between duplicate matches.
+                url_facts[url] = (None if url in url_facts else
+                                  dict(fact, entity=url, field="offer_url_price"))
+    return list(facts.values()) + [f for f in url_facts.values() if f is not None]
 
 
 def read_html(path):
@@ -139,8 +175,9 @@ def main():
     args = parser.parse_args()
     try:
         answers = json.loads(args.answers.read_text(encoding="utf-8"))
-        flags = replay(extract_offers(read_html(args.before), args.source),
-                       extract_offers(read_html(args.after), args.source), answers)
+        urls = selected_offer_urls(answers, args.source)
+        flags = replay(extract_offers(read_html(args.before), args.source, urls),
+                       extract_offers(read_html(args.after), args.source, urls), answers)
     except (OSError, ValueError, RecursionError) as error:
         parser.error(str(error))
     print(json.dumps(flags, indent=2, ensure_ascii=False))
