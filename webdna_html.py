@@ -56,7 +56,10 @@ def objects(root):
         obj, schema_context = pending.pop()
         if isinstance(obj, dict):
             if "@context" in obj:
-                schema_context = obj["@context"] in ("https://schema.org", "http://schema.org")
+                schema_context = obj["@context"] in (
+                    "https://schema.org", "http://schema.org",
+                    "https://schema.org/", "http://schema.org/",
+                )
             if schema_context:
                 yield obj
             pending.extend((value, schema_context) for key, value in obj.items()
