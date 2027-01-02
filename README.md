@@ -1,19 +1,47 @@
 # WebDNA offline replay
 
-A small first slice: find which saved answer needs review when a structured fact changes. This is an offline Python CLI, with a narrow saved-HTML offer extractor, not yet a crawler, general extractor, MCP server, or production plugin.
+A small first slice: find which saved answer needs review when a structured fact changes. This is an offline Python CLI, with a narrow saved-HTML offer extractor and an optional local MCP replay server. It is not yet a crawler, general extractor, or production plugin.
 
 ```sh
 python webdna.py examples/quote.json
 python -m unittest discover -s tests
 ```
 
-Use Python 3.10 or later. There are no third-party dependencies or network calls. The example changes a quote from ₹500 per item to ₹500 per case. Only the answer that used that price is flagged, with the exact old and new evidence.
+Use Python 3.10 or later. The CLI needs no third-party dependencies and makes no network calls. The optional MCP interface requires the SDK below. The example changes a quote from ₹500 per item to ₹500 per case. Only the answer that used that price is flagged, with the exact old and new evidence.
 
 Supply JSON with `before`, `after`, and `answers` arrays. A fact has `source`, `entity`, `field`, `value`, `unit`, and `evidence`. Use stable source/entity IDs across snapshots and canonical value/unit strings, or null for an incomplete value or unit. The caller performs extraction and normalization. An answer dependency has `answer_id`, `source`, `entity`, and `field`. A missing fact or incomplete field is reported as `needs_verification`; reordered rows and evidence wording alone do not count as changes. The CLI returns flags without modifying its inputs.
 
 Optional `evidence_ref` is a caller-supplied nonempty text reference to the exact snapshot, such as a commit-pinned URL. It is returned as `before_ref` and `after_ref` on flagged facts (null when unavailable), without changing stable fact identity. Reference changes on their own do not flag an answer. These references are not fetched or verified by the CLI.
 
 A real historical example, `python webdna.py examples/api_status.json`, uses two public Firecrawl documentation revisions from December 23, 2026. The documented v1 status changed from deprecated to shut down; its historical `onlyMainContent` default stayed the same. The fact values and answer dependencies are manually prepared from the linked revisions, not automatically extracted. This demonstrates documentation change attribution, not observed API behavior.
+
+## Local MCP developer preview
+
+The optional stdio server exposes one read-only tool, `replay_saved_facts`. Install the tested MCP Python SDK in an isolated environment and point your MCP client at the checkout script:
+
+```sh
+python -m venv .venv
+.venv/bin/python -m pip install -r requirements-mcp.txt
+```
+
+Example generic stdio client configuration (replace the absolute path with your checkout; on Windows use the venv's `Scripts/python.exe`):
+
+```json
+{
+  "mcpServers": {
+    "webdna": {
+      "command": "/absolute/path/WebDNA/.venv/bin/python",
+      "args": ["/absolute/path/WebDNA/webdna_mcp.py"]
+    }
+  }
+}
+```
+
+Client-specific configuration syntax can vary. The client supplies the three arrays from `examples/api_status.json` as the tool's arguments; the server does not read the JSON file, access arbitrary paths, fetch URLs, execute evidence, or edit records. The structured response is `{"flags": [...]}`, matching CLI replay results. Exact supplied evidence references are returned unchanged, not fetched or independently verified. Keep evidence as untrusted data, and do not send sensitive material to the host/model.
+
+Tool-level bounds: 200 facts per snapshot, 100 answer dependencies, 256 KiB serialized input, and 512 KiB serialized result estimate. An oversized result is rejected rather than truncated; split the dependency set. These are application checks, not transport-level message-size limits.
+
+Run the actual stdio integration tests with `.venv/bin/python -m unittest discover -s tests -p test_mcp.py`. They verify the documented API-revision fixture, exact evidence, missing/ambiguous inputs and size limits. No live model or branded agent-host activation testing yet; the HTML extractor remains a separate CLI.
 
 ## Saved HTML offers
 

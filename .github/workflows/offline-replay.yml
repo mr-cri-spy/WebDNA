@@ -13,3 +13,9 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
       - run: python3 -m unittest discover -s tests
       - run: python3 webdna.py examples/quote.json
+      - name: Test optional MCP stdio interface
+        run: |
+          python3 -m venv .venv
+          .venv/bin/python -m pip install -r requirements-mcp.txt
+          .venv/bin/python -c "import mcp; import importlib.metadata; print(importlib.metadata.version('mcp'))"
+          .venv/bin/python -m unittest discover -s tests -p test_mcp.py
