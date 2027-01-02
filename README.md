@@ -17,7 +17,7 @@ A real historical example, `python webdna.py examples/api_status.json`, uses two
 
 ## Local MCP developer preview
 
-The optional stdio server exposes one read-only tool, `replay_saved_facts`. Install the tested MCP Python SDK in an isolated environment and point your MCP client at the checkout script:
+The optional stdio server exposes two read-only tools, `replay_saved_facts` and `replay_saved_html`. Install the tested MCP Python SDK in an isolated environment and point your MCP client at the checkout script:
 
 ```sh
 python -m venv .venv
@@ -39,9 +39,11 @@ Example generic stdio client configuration (replace the absolute path with your 
 
 Client-specific configuration syntax can vary. The client supplies the three arrays from `examples/api_status.json` as the tool's arguments; the server does not read the JSON file, access arbitrary paths, fetch URLs, execute evidence, or edit records. The structured response is `{"flags": [...]}`, matching CLI replay results. Exact supplied evidence references are returned unchanged, not fetched or independently verified. Keep evidence as untrusted data, and do not send sensitive material to the host/model.
 
-Tool-level bounds: 200 facts per snapshot, 100 answer dependencies, 256 KiB serialized input, and 512 KiB serialized result estimate. An oversized result is rejected rather than truncated; split the dependency set. These are application checks, not transport-level message-size limits.
+To replay saved HTML directly, call `replay_saved_html` with `source` (a stable source identifier), `before_html` and `after_html` (the actual saved UTF-8 HTML text, not filenames), and `answers` (the dependencies for that source, with `offer_price` or `offer_url_price` fields). The server uses the same narrow extractor described below. The SHA-256 references identify the supplied strings encoded as UTF-8; preserve the original text including line endings if comparing with the file CLI. Use the catalog fixture in `examples/html/` to try it; only A-price is flagged. It does not fetch the source URL.
 
-Run the actual stdio integration tests with `.venv/bin/python -m unittest discover -s tests -p test_mcp.py`. They verify the documented API-revision fixture, exact evidence, missing/ambiguous inputs and size limits. No live model or branded agent-host activation testing yet; the HTML extractor remains a separate CLI.
+Tool-level bounds: 200 facts per structured snapshot, 100 answer dependencies, 256 KiB serialized input, and 512 KiB serialized result estimate. The HTML extractor retains its own script and offer limits. An oversized result is rejected rather than truncated; split the dependency set. These are application checks, not transport-level message-size limits.
+
+Run the actual stdio integration tests with `.venv/bin/python -m unittest discover -s tests -p test_mcp.py`. They verify the documented API-revision fixture, saved HTML price replay, exact evidence, missing/ambiguous inputs and size limits. No live model or branded agent-host activation testing yet.
 
 ## Saved HTML offers
 
